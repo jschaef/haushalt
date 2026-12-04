@@ -244,6 +244,18 @@ class ScanInboxTest(unittest.TestCase):
         self.assertEqual(cfg.alert_after_minutes, 15)
         self.assertTrue(str(cfg.identity_file).endswith(".config/x/id"))
 
+    def test_paths_that_would_break_the_sftp_batch_are_refused(self):
+        for bad in ('/Kassen"bons', "/Kassen\\bons", "/Kassen\nrm x", "/Kassen\n  rm x", "relative"):
+            path = self.tmp / "config.ini"
+            path.write_text(f"[sftp]\nhost = nas\nuser = u\nbase_dir = {bad}\n"
+                            "[api]\nurl = https://x\ntoken_file = t\n")
+            with self.assertRaises(SystemExit, msg=bad):
+                scan_inbox.load_config(path)
+        with self.assertRaises(ValueError):
+            scan_inbox.quote('a"b')
+        with self.assertRaises(ValueError):
+            scan_inbox.quote("a\nrm b")
+
     def test_missing_config_value_exits_with_2(self):
         path = self.tmp / "config.ini"
         path.write_text("[sftp]\nhost = nas\n")

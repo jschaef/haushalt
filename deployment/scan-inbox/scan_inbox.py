@@ -79,8 +79,11 @@ class Config:
 
 def load_config(path: Path) -> Config:
     parser = configparser.ConfigParser()
-    if not parser.read(path, encoding="utf-8"):
-        raise SystemExit(f"config file not found: {path}")
+    try:
+        if not parser.read(path, encoding="utf-8"):
+            raise SystemExit(f"config file not found: {path}")
+    except configparser.Error as exc:
+        raise SystemExit(f"config {path}: {exc}") from exc
     sftp = parser["sftp"] if parser.has_section("sftp") else {}
     api = parser["api"] if parser.has_section("api") else {}
     general = parser["inbox"] if parser.has_section("inbox") else {}
@@ -90,7 +93,7 @@ def load_config(path: Path) -> Config:
         return Path(value).expanduser() if value else None
 
     try:
-        return Config(
+        return _checked(Config(
             host=sftp["host"],
             user=sftp["user"],
             port=int(sftp.get("port", 22)),
@@ -104,9 +107,16 @@ def load_config(path: Path) -> Config:
             keep_days=int(general.get("keep_days", 90)),
             alert_after_minutes=int(general.get("alert_after_minutes", 15)),
             sftp=sftp.get("command", "sftp"),
-        )
+        ), path)
     except KeyError as exc:
         raise SystemExit(f"config {path}: missing setting {exc}") from exc
+
+
+def _checked(cfg: Config, path: Path) -> Config:
+    if UNSAFE_NAME.search(cfg.base_dir) or not cfg.base_dir.startswith("/"):
+        raise SystemExit(f"config {path}: base_dir must be an absolute path without quotes,"
+                         " backslashes or control characters")
+    return cfg
 
 
 # --- the NAS -------------------------------------------------------------------
@@ -168,6 +178,10 @@ class SftpRemote:
 
 
 def quote(value: str) -> str:
+    """A path for an sftp batch command. sftp has no escape for '"' and a
+    newline would start a new command, so such values are refused."""
+    if UNSAFE_NAME.search(value):
+        raise ValueError(f"unusable characters in path {value!r}")
     return '"' + value + '"'
 
 
