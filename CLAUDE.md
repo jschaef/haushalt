@@ -98,7 +98,12 @@ this on every push and nightly (`.github/workflows/ci.yml`).
   interval, variable vs. fixed by category kind.
 - Receipt reading (`extraction.py`): `HAUSHALT_EXTRACTOR=claude|fake`; tall
   photos are cut into tiles (the API downsizes to ~1568 px). Model
-  `HAUSHALT_RECEIPT_MODEL` (default `claude-opus-5-5`, server-side fallback on).
+  `HAUSHALT_RECEIPT_MODEL` (default `claude-opus-5-5`, server-side fallback on;
+  Haiku models have none, so they are called without it). Model comparison:
+  `python -m haushalt_api.model_eval [--run]` in the API container reads
+  confirmed receipts again with each model and grades store, date, total,
+  line amounts and TSE against the confirmed data, with measured cost;
+  without `--run` it only estimates and sends nothing.
 - Categories: learned rule (normalized item text) → model suggestion → store default.
 - Receipt details (Jochen, 2026-10-28; migration `0004`): a discount printed
   under an article ("Preisvorteil") is part of that item (`discount_cents`,
