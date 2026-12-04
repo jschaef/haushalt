@@ -2,8 +2,8 @@
 """Fetch scanned receipts from an SFTP inbox and upload them to haushalt.
 
 A network scanner drops one JPEG per receipt into <inbox>/eingang on a NAS.
-This script runs once a minute (systemd timer) and, for every file whose size
-did not change since the previous run:
+This script runs every five minutes (systemd timer) and, for every file whose
+size did not change since the previous run:
 
   1. downloads it over SFTP (OpenSSH ``sftp`` in batch mode),
   2. uploads it with an API token to ``POST /api/v1/receipts``,
