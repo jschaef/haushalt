@@ -1,16 +1,16 @@
 # Scanned receipts from a NAS inbox
 
 A network scanner saves one JPEG per receipt into a folder on the NAS. On the
-app host a user timer fetches every complete file over SFTP once a minute,
+app host a user timer fetches every complete file over SFTP every five minutes,
 uploads it with a personal API token and sorts it out:
 
 ```
 scanner --FTPS (kassen-bon)--> NAS /Kassenbons/eingang
                                    ^ SFTP (kassen-bon, own SSH key)
-app host, timer every minute --> POST /api/v1/receipts --> erledigt/ | fehler/
+app host, timer every 5 min --> POST /api/v1/receipts --> erledigt/ | fehler/
 ```
 
-- A file is taken once its size stayed the same for one run (about a minute),
+- A file is taken once its size stayed the same for one run (five minutes),
   so a scan still being written is left alone.
 - Accepted (also "already present", the same TSE transaction) →
   `erledigt/<time>_<name>`, deleted after `keep_days` (90).
