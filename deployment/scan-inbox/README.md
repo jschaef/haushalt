@@ -59,8 +59,13 @@ error exits 2 on every run - fix it soon or stop the timer.
    home service (Control Panel → User → Advanced → enable user home). Put the
    public key into `homes/kassen-bon/.ssh/authorized_keys`; sshd refuses keys
    when the home or `.ssh` is writable by others (700 / 600).
-4. Check from the app host: `sftp -i <key> kassen-bon@<nas>` must show
-   `Kassenbons` (and `home`) only.
+4. Check from the app host with `sftp -i <key> kassen-bon@<nas>` and `ls /`.
+   With access to this one shared folder only, DSM shows its content as the
+   root (`/eingang`, `/#recycle`): set `base_dir = /`. If `ls /` lists
+   `Kassenbons` instead, set `base_dir = /Kassenbons`.
+5. The scanner logs in over FTPS with the NAS's certificate; the default one
+   is self-signed (`CN=synology.com`), so either import that CA into the
+   scanner or switch its certificate check off.
 
 ## App host
 
