@@ -1,0 +1,13 @@
+# Fetch scanned receipts from the NAS inbox and upload them (user unit).
+# Install: see deployment/scan-inbox/README.md
+[Unit]
+Description=Upload scanned receipts from the NAS inbox to haushalt
+After=network-online.target
+
+[Service]
+Type=oneshot
+# -I: ignore the environment and the user's site-packages
+ExecStart=/usr/bin/python3 -I %h/git/haushalt/deployment/scan-inbox/scan_inbox.py
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+UMask=0077

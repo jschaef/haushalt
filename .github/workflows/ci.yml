@@ -58,6 +58,15 @@ jobs:
         env:
           HAUSHALT_TEST_DATABASE_URL: postgresql+psycopg://haushalt:ci@127.0.0.1:5432/haushalt_test
 
+  scan-inbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -W error::ResourceWarning -m unittest discover -s deployment/scan-inbox/tests
+
   frontend:
     runs-on: ubuntu-latest
     steps:
