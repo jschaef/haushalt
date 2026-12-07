@@ -76,3 +76,21 @@ def test_nothing_to_compare(capsys):
 def test_cost_uses_list_prices():
     assert model_eval.cost("claude-opus-5-5", 1_000_000, 1_000_000) == 24.0
     assert model_eval.cost("claude-haiku-5-5", 4000, 2000) == (4000 * 0.10 + 2000 * 0.50) / 1_000_000
+
+
+def test_store_and_tse_only_checked_where_confirmed(client, auth, png):
+    rid = confirmed(client, auth, png, b"d")
+    with tenancy.unscoped(SessionLocal()) as session:
+        [receipt] = model_eval.choose(session, 1)
+        assert receipt.id == rid
+        read = Stub("exact").extract(png + b"d", "image/png", [])
+        assert set(model_eval.grade(receipt, read)) == {"store", "date", "total", "items"}
+        # a confirmed receipt without a store: the field cannot be checked, so it does not fail
+        receipt.store = None
+        read.store_name = "Irgendwo"
+        result = model_eval.grade(receipt, read)
+        assert "store" not in result and all(result.values())
+        receipt.tse_transaction = "123"
+        read.tse_transaction = "999"
+        assert model_eval.grade(receipt, read)["tse"] is False
+        session.rollback()

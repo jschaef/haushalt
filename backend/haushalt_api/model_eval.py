@@ -57,14 +57,16 @@ class Score:
 
 def grade(truth: Receipt, read: ExtractedReceipt) -> dict[str, bool]:
     """Field by field against the confirmed receipt. items: the same paid
-    amounts (and discounts) per line, in any order."""
+    amounts (and discounts) per line, in any order. store and tse are only
+    checked where the confirmed receipt has one."""
     result = {
-        "store": bool(truth.store) and normalize_store(read.store_name) == truth.store.normalized,
         "date": read.purchased_on == truth.purchased_on,
         "total": read.total_cents == truth.total_cents,
         "items": Counter((i.total_cents, i.discount_cents) for i in read.items)
         == Counter((i.total_cents, i.discount_cents) for i in truth.items),
     }
+    if truth.store is not None:
+        result["store"] = normalize_store(read.store_name) == truth.store.normalized
     if truth.tse_transaction:
         result["tse"] = read.tse_transaction == truth.tse_transaction
     return result
@@ -138,7 +140,7 @@ def report(scores: dict[str, Score], out=print) -> None:
         out(f"{model:<20} {(s.complete / s.receipts * 100 if s.receipts else 0):>8.0f}% {fields} {s.errors:>6} "
             f"{per:>10.4f} {(s.seconds / s.receipts if s.receipts else 0):>9.1f}")
     out("complete = every checked field right; items = the same paid amounts and discounts per line;")
-    out("tse only where the confirmed receipt has a TSE number. Cost from the measured tokens and list prices.")
+    out("store and tse only where the confirmed receipt has one. Cost from the measured tokens and list prices.")
 
 
 def main(argv: list[str] | None = None) -> int:
