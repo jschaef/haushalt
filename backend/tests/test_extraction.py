@@ -148,3 +148,16 @@ def test_claude_extractor_names_older_lines_text_only():
     content = messages.calls[0]["messages"][0]["content"]
     # no image or document: text only
     assert [block["type"] for block in content] == ["text"] and "1: Milbona Milch 1L" in content[0]["text"]
+
+
+def test_haiku_goes_without_the_server_side_fallback():
+    answer = json.dumps({"is_receipt": False, "store_name": "", "purchased_on": None, "currency": "EUR", "total": None,
+                         "payment_method": "unknown", "items": []})
+    for model, has_fallback in (("claude-haiku-5-5", False), ("claude-sonnet-5-5", True), ("claude-opus-5-5", True)):
+        client, messages = fake_client(answer)
+        extractor = ClaudeExtractor(client=client, model=model)
+        extractor.extract(jpeg(400, 600), "image/jpeg", ["other"])
+        call = messages.calls[0]
+        assert ("fallbacks" in call and "betas" in call) == has_fallback, model
+        # the comparison reads the tokens of the latest request
+        assert extractor.last_usage == (10, 5)

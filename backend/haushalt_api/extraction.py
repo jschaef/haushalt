@@ -316,6 +316,8 @@ class ClaudeExtractor:
         self.client = client
         self.model = model or config.RECEIPT_MODEL
         self.effort = effort or config.RECEIPT_EFFORT
+        # tokens of the latest request (input, output), for the model comparison
+        self.last_usage: tuple[int, int] | None = None
 
     def _ask(self, data: bytes, media_type: str, prompt: str, schema: dict, what: str) -> dict:
         """One structured-output request about one file; the parsed JSON answer."""
@@ -324,16 +326,19 @@ class ClaudeExtractor:
     def _request(self, content: list[dict], schema: dict, what: str) -> dict:
         import anthropic
 
+        # fallbacks="default": if a safety classifier declines, the API
+        # retries on a fallback model inside the same call. Haiku models have
+        # no server-side fallback, so they go without it.
+        fallback = {} if self.model.startswith("claude-haiku") else {
+            "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default",
+        }
         try:
-            # fallbacks="default": if a safety classifier declines, the API
-            # retries on a fallback model inside the same call.
             response = self.client.beta.messages.create(
                 model=self.model,
                 max_tokens=16000,
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
                 output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
                 messages=[{"role": "user", "content": content}],
+                **fallback,
             )
         except anthropic.RateLimitError as exc:
             raise ExtractionError("Rate limited by the Anthropic API, try again later") from exc
@@ -354,6 +359,7 @@ class ClaudeExtractor:
             raise ExtractionError("Answer was not valid JSON") from exc
         usage = getattr(response, "usage", None)
         if usage is not None:
+            self.last_usage = (usage.input_tokens, usage.output_tokens)
             logger.info("%s read: %s input / %s output tokens", what, usage.input_tokens, usage.output_tokens)
         return raw
 
