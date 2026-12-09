@@ -93,7 +93,7 @@ export type Summary = {
   by_income: { key: string; name_de: string; name_en: string; color: string; cents: number }[];
   monthly: { month: string; income_cents: number; spending_cents: number }[];
   average: { total: Averages; variable: Averages; fixed: Averages };
-  by_category: { key: string; name_de: string; name_en: string; color: string; kind: string; cents: number }[];
+  by_category: { key: string; id: number | null; name_de: string; name_en: string; color: string; kind: string; cents: number }[];
   // tags overlap: no shares, every tag counts the full amount
   by_tag: { id: number; name: string; color: string; cents: number }[];
   by_store: { name: string; cents: number; count: number }[];

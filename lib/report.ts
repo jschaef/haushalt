@@ -100,3 +100,56 @@ export function activeConditions(filter: ReportFilter): number {
     (euroCents(filter.max) !== null ? 1 : 0)
   );
 }
+
+const RANGES: Range[] = ["7d", "30d", "90d", "365d", "ytd", "all", "custom"];
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "2026-02-28" yes; "2026-02-30" or "2026-99-99" no (the API would refuse them). */
+function realDate(text: string): boolean {
+  const match = ISO_DATE.exec(text);
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+type Params = Record<string, string | string[] | undefined>;
+
+/** The report's starting filter from its link (Jochen, 2026-12-09: a click on
+ * a dashboard category opens its entries): range, start/end and category_id;
+ * anything else in the link is ignored. */
+export function filterFromParams(params: Params): ReportFilter {
+  const one = (name: string) => {
+    const value = params[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  const all = (name: string) => {
+    const value = params[name];
+    return value === undefined ? [] : Array.isArray(value) ? value : [value];
+  };
+  const filter: ReportFilter = { ...EMPTY_FILTER };
+  const range = one("range") as Range | undefined;
+  if (range && RANGES.includes(range)) filter.range = range;
+  if (filter.range === "custom") {
+    const start = one("start") ?? "";
+    const end = one("end") ?? "";
+    if (!realDate(start)) filter.range = EMPTY_FILTER.range;
+    else filter.custom = { start, end: realDate(end) ? end : "" };
+  }
+  const ids = all("category_id")
+    .map((id) => (/^\d+$/.test(id) ? Number(id) : NaN))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (ids.length) filter.categories = { ids: [...new Set(ids)], not: false };
+  return filter;
+}
+
+/** The link from a dashboard category to its entries in the report. */
+export function categoryReportHref(categoryId: number, range: Range, custom: CustomRange): string {
+  const params = new URLSearchParams({ range });
+  if (range === "custom") {
+    params.set("start", custom.start);
+    if (custom.end) params.set("end", custom.end);
+  }
+  params.set("category_id", String(categoryId));
+  return `/report?${params}`;
+}

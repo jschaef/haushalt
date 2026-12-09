@@ -76,3 +76,19 @@ test("the dashboard links to the report", async ({ page }) => {
   await expect(page).toHaveURL(/\/report$/);
   await expect(page.getByRole("heading", { name: "Auswertung", level: 1 })).toBeVisible();
 });
+
+test("a dashboard category opens its entries in the report, same period and sum", async ({ page }) => {
+  await login(page);
+  await createConfirmedReceipt(page);
+  await page.goto("/dashboard");
+  await page.getByRole("tab", { name: "90 Tage" }).click();
+  const tile = page.getByTestId("tile-categories");
+  const row = tile.getByRole("link", { name: /Lebensmittel/ });
+  const amount = (await row.locator(".tabular").first().textContent())!.trim();
+  await row.click();
+  await expect(page).toHaveURL(/\/report\?range=90d&category_id=\d+$/);
+  const categories = page.getByTestId("choice-categories");
+  await expect(categories.locator("summary")).toContainText("1 gewählt");
+  await expect(page.getByTestId("report-spending")).toContainText(amount);
+  await expect(page.getByTestId("report-entry").first()).toContainText("Lebensmittel");
+});
