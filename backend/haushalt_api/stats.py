@@ -338,6 +338,8 @@ def summary(session: Session, period: Period) -> dict:
             (
                 {
                     "key": key,
+                    # for the link to the report's entries of this category
+                    "id": by_key[key].id if key in by_key else None,
                     "name_de": by_key[key].name_de if key in by_key else key,
                     "name_en": by_key[key].name_en if key in by_key else key,
                     "color": by_key[key].color if key in by_key else "#64748b",

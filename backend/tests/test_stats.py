@@ -58,6 +58,8 @@ def test_averages_variable_only(session):
     by_category = {c["key"]: c["cents"] for c in result["by_category"]}
     assert by_category == {"groceries": 1000, "drinks": 500, "drugstore": 1500}
     assert result["by_category"][0]["key"] == "drugstore"
+    # the id opens the category's entries in the report
+    assert all(isinstance(c["id"], int) for c in result["by_category"])
     assert result["by_store"] == [{"name": "REWE", "cents": 3000, "count": 2}]
     assert len(result["daily"]) == 30
     assert result["daily"][0] == {"date": "2026-10-01", "cents": 1500}

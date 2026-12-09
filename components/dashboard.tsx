@@ -2,7 +2,7 @@
 
 import { useTheme } from "next-themes";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Camera, CheckCircle2, ChevronRight, Upload } from "lucide-react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { BentoGrid, Tile } from "@/components/bento";
@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, type CustomRange, type Range, type Summary } from "@/lib/api";
 import { localToday, money, percentChange, shortDate, validCustomRange } from "@/lib/format";
 import { useData } from "@/lib/hooks";
+import { categoryReportHref } from "@/lib/report";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
@@ -244,8 +245,8 @@ export function Dashboard() {
             </Tile>
           )}
 
-          <Tile index={8} title={t("dash.categories")} className="col-span-2 row-span-2">
-            <CategoryBreakdown summary={s} />
+          <Tile index={8} title={t("dash.categories")} className="col-span-2 row-span-2" testId="tile-categories">
+            <CategoryBreakdown summary={s} range={range} custom={custom} />
           </Tile>
 
           <Tile index={9} title={t("dash.stores")} className="col-span-2">
@@ -501,7 +502,19 @@ function DailyChart({ summary }: { summary: Summary }) {
   return <Chart option={option} className="h-56 w-full" label={t("dash.daily")} />;
 }
 
-function CategoryBreakdown({ summary }: { summary: Summary }) {
+function CategoryRow({ href, label, children }: { href: string | null; label: string; children: ReactNode }) {
+  const row = "flex items-center gap-2";
+  if (!href) return <span className={row}>{children}</span>;
+  return (
+    <Link href={href} title={label} className={cn(row, "-mx-1.5 rounded-md px-1.5 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none")}>
+      {children}
+      <span className="sr-only">{label}</span>
+    </Link>
+  );
+}
+
+// a click on a category opens its entries in the report (Jochen, 2026-12-09)
+function CategoryBreakdown({ summary, range, custom }: { summary: Summary; range: Range; custom: CustomRange }) {
   const { t, locale } = useI18n();
   const { resolvedTheme } = useTheme();
   // low-vision modes: the category colors are the household's choice, so the
@@ -534,11 +547,16 @@ function CategoryBreakdown({ summary }: { summary: Summary }) {
       <Chart option={option} className="mx-auto h-44 w-44" label={t("dash.categories")} />
       <ul className="space-y-1.5 text-sm">
         {summary.by_category.slice(0, 7).map((c) => (
-          <li key={c.key} className="flex items-center gap-2">
-            <span className={cn("size-2.5 rounded-full", outline && "ring-2 ring-foreground")} style={{ background: c.color }} />
-            <span className="flex-1 truncate">{locale === "de" ? c.name_de : c.name_en}</span>
-            <span className="tabular text-muted-foreground">{money(c.cents, locale)}</span>
-            <span className="tabular w-10 text-right text-xs text-muted-foreground">{((c.cents / total) * 100).toFixed(0)} %</span>
+          <li key={c.key}>
+            <CategoryRow
+              href={c.id !== null ? categoryReportHref(c.id, range, custom) : null}
+              label={t("dash.categoryEntries", { name: locale === "de" ? c.name_de : c.name_en })}
+            >
+              <span className={cn("size-2.5 shrink-0 rounded-full", outline && "ring-2 ring-foreground")} style={{ background: c.color }} />
+              <span className="flex-1 truncate">{locale === "de" ? c.name_de : c.name_en}</span>
+              <span className="tabular text-muted-foreground">{money(c.cents, locale)}</span>
+              <span className="tabular w-10 text-right text-xs text-muted-foreground">{((c.cents / total) * 100).toFixed(0)} %</span>
+            </CategoryRow>
           </li>
         ))}
       </ul>

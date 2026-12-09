@@ -109,10 +109,10 @@ function monthLabel(key: string, locale: Locale): string {
   );
 }
 
-export function Report() {
+export function Report({ initial = EMPTY_FILTER }: { initial?: ReportFilter }) {
   const { t, locale } = useI18n();
   const uid = useId();
-  const [filter, setFilter] = useState<ReportFilter>(EMPTY_FILTER);
+  const [filter, setFilter] = useState<ReportFilter>(initial);
   const [group, setGroup] = useState<ReportGroup>("category");
   const [search, setSearch] = useState("");
   const [amounts, setAmounts] = useState({ min: "", max: "" });
