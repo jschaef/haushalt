@@ -102,7 +102,16 @@ export function activeConditions(filter: ReportFilter): number {
 }
 
 const RANGES: Range[] = ["7d", "30d", "90d", "365d", "ytd", "all", "custom"];
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "2026-02-28" yes; "2026-02-30" or "2026-99-99" no (the API would refuse them). */
+function realDate(text: string): boolean {
+  const match = ISO_DATE.exec(text);
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -124,8 +133,8 @@ export function filterFromParams(params: Params): ReportFilter {
   if (filter.range === "custom") {
     const start = one("start") ?? "";
     const end = one("end") ?? "";
-    if (!ISO_DATE.test(start)) filter.range = EMPTY_FILTER.range;
-    else filter.custom = { start, end: ISO_DATE.test(end) ? end : "" };
+    if (!realDate(start)) filter.range = EMPTY_FILTER.range;
+    else filter.custom = { start, end: realDate(end) ? end : "" };
   }
   const ids = all("category_id")
     .map((id) => (/^\d+$/.test(id) ? Number(id) : NaN))

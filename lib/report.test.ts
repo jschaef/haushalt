@@ -68,6 +68,9 @@ describe("report links", () => {
     expect(filterFromParams({ range: "custom", start: "2026-01-01", end: "2026-02-01" }).custom).toEqual({ start: "2026-01-01", end: "2026-02-01" });
     // broken values fall back to the defaults
     expect(filterFromParams({ range: "custom", start: "gestern" }).range).toBe("30d");
+    expect(filterFromParams({ range: "custom", start: "2026-99-99" }).range).toBe("30d");
+    expect(filterFromParams({ range: "custom", start: "2026-02-30" }).range).toBe("30d");
+    expect(filterFromParams({ range: "custom", start: "2024-02-29", end: "2026-13-01" }).custom).toEqual({ start: "2024-02-29", end: "" });
     expect(filterFromParams({ range: "forever", category_id: ["-1", "abc", "1e3"] })).toEqual(EMPTY_FILTER);
     // the round trip
     expect(reportQuery(filterFromParams({ range: "all", category_id: "7" })).toString()).toBe("range=all&category_id=7");
