@@ -29,10 +29,13 @@ def product_key(name: str) -> str:
     return normalize(name) or name.strip().lower()
 
 
-def requested_period(session: Session, range_key: str, start: date | None, end: date | None) -> stats.Period:
-    """range as on the dashboard; "custom" needs a start (end: today)."""
+def requested_period(
+    session: Session, range_key: str, start: date | None, end: date | None, cut_to_reset: bool = False
+) -> stats.Period:
+    """range as on the dashboard; "custom" needs a start (end: today). The
+    purchases tabs ignore the dashboard's reset date, the report keeps it."""
     if range_key != "custom":
-        return stats.resolve_period(session, range_key)
+        return stats.resolve_period(session, range_key, cut_to_reset=cut_to_reset)
     if start is None:
         raise HTTPException(status_code=422, detail="start_required")
     try:
