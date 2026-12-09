@@ -52,7 +52,8 @@ this on every push and nightly (`.github/workflows/ci.yml`).
 - Operation (Jochen, 2026-10-22): self-hosted with PostgreSQL in compose,
   access via the tailnet (`tailscale serve` -> HTTPS, web bound to
   127.0.0.1, `HAUSHALT_PUBLIC_ORIGIN` for the Origin check), receipt files
-  deleted after one year (`receipts.expire_files`, daily). Tests run on
+  deleted one year after the upload (`receipts.expire_files`, daily;
+  Jochen 2026-12-09: from the upload, not the purchase). Tests run on
   SQLite; set `HAUSHALT_TEST_DATABASE_URL` to run them on PostgreSQL (CI
   job `backend-postgres`). PostgreSQL enforces string lengths - truncate.
 - Households (Jochen, 2026-10-27; `tenancy.py`, migration `0002`): several

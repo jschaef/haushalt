@@ -170,7 +170,7 @@ Uploaded receipts wait for review like any other upload.
 
 - Database: volume `haushalt-pg`. Backup: `docker compose -f deployment/compose.yaml exec db pg_dump -U haushalt haushalt > haushalt.sql`
 - Receipt files and the token secret: volume `haushalt-data`.
-- Receipt photos are deleted one year after the purchase date
+- Receipt photos are deleted one year after the upload
   (`HAUSHALT_RECEIPT_PHOTO_DAYS`); positions and amounts stay.
 
 ## Develop
@@ -198,7 +198,7 @@ Tests: `backend/.venv/bin/python -m pytest` (in `backend/`), `npm test`,
 | `HAUSHALT_ALLOW_SIGNUP` | `false` | Self-registration after the first user |
 | `HAUSHALT_MAX_UPLOAD_MB` | `20` | Per file |
 | `HAUSHALT_API_DOCS` | `false` | OpenAPI pages under `/api/v1/docs` |
-| `HAUSHALT_RECEIPT_PHOTO_DAYS` | `365` | Days after purchase until receipt files are deleted, `0` = never |
+| `HAUSHALT_RECEIPT_PHOTO_DAYS` | `365` | Days after upload until receipt files are deleted, `0` = never |
 | `HAUSHALT_POLL_MINUTES` | `15` | Polling interval for meter devices, `0` = off |
 | `HAUSHALT_POLL_ALLOW_PUBLIC` | `false` | Allow polling addresses outside the local network |
 
