@@ -54,3 +54,8 @@ export function percentChange(current: number, previous: number): number | null 
   if (!previous) return null;
   return ((current - previous) / previous) * 100;
 }
+
+// "OBI · Bonn-Beuel": the store with the branch printed on the receipt
+export function withBranch(store: string, branch: string | undefined): string {
+  return store && branch ? `${store} · ${branch}` : store;
+}

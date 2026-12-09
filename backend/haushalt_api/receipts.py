@@ -82,6 +82,8 @@ def apply_extraction(session: Session, receipt: Receipt, result: ExtractedReceip
     receipt.receipt_number = result.receipt_number
     receipt.tse_transaction = result.tse_transaction
     receipt.tse_serial = result.tse_serial
+    receipt.branch_number = result.branch_number
+    receipt.branch_location = result.branch_location
     receipt.total_cents = result.total_cents
     receipt.currency = result.currency
     receipt.payment_method = result.payment_method
@@ -220,7 +222,7 @@ def update(session: Session, receipt: Receipt, changes: dict) -> None:
     if "purchased_at" in changes:
         value = changes["purchased_at"]
         receipt.purchased_at = value if isinstance(value, time) or value is None else time.fromisoformat(value)
-    for field in ("receipt_number", "tse_transaction"):
+    for field in ("receipt_number", "tse_transaction", "branch_number", "branch_location"):
         if field in changes and changes[field] is not None:
             setattr(receipt, field, " ".join(changes[field].split()))
     for field in ("total_cents", "currency", "payment_method"):

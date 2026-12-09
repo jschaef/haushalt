@@ -83,7 +83,12 @@ def custom_period(start: date, end: date | None, today: date | None = None) -> P
     return Period(start, end)
 
 
-def resolve_period(session: Session, range_key: str, today: date | None = None) -> Period:
+def resolve_period(
+    session: Session, range_key: str, today: date | None = None, cut_to_reset: bool = True
+) -> Period:
+    """A preset range ending today. The dashboard (and the report) cut it to
+    the reset date; the purchases page does not (Jochen, 2026-12-09: old
+    receipts scanned later must show up there)."""
     today = today or date.today()
     if range_key == "ytd":
         start = date(today.year, 1, 1)
@@ -92,7 +97,7 @@ def resolve_period(session: Session, range_key: str, today: date | None = None) 
     else:
         days = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}.get(range_key, 30)
         start = today - timedelta(days=days - 1)
-    since = reset_date(session)
+    since = reset_date(session) if cut_to_reset else None
     if since is not None:
         start = max(start, min(since, today))
     return Period(start, today)

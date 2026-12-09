@@ -177,7 +177,7 @@ class Params:
 def _selected(session: Session, p: Params) -> tuple[stats.Period, list[Entry]]:
     if any(s not in SOURCES for s in p.source):
         raise HTTPException(status_code=422, detail="unknown_source")
-    period = requested_period(session, p.range, p.start, p.end)
+    period = requested_period(session, p.range, p.start, p.end, cut_to_reset=True)
     needle = normalize(p.q) if p.q.strip() else ""
     checks = [
         (Filter(p.source), lambda e: {e.source}),

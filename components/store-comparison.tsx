@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Category, type CompareFilter, type CustomRange, type Range, type StoreComparison as Comparison } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { money, shortDate, withBranch } from "@/lib/format";
 import { useData } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ function ComparisonRow({ product, color }: { product: Comparison; color: string 
         {product.stores.map((store, index) => (
           <li key={store.store_id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5" data-testid="compare-store">
             <span className={cn("min-w-0 flex-1 break-words", index === 0 && "font-semibold")}>
-              {store.store_name}
+              {withBranch(store.store_name, store.branch)}
               {index === 0 && <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium">{t("compare.cheapest")}</span>}
             </span>
             <span className="tabular font-medium">

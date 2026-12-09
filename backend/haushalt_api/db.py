@@ -175,6 +175,10 @@ class Receipt(HouseholdOwned, Base):
     # so the same receipt read twice is recognised
     tse_transaction: Mapped[str] = mapped_column(String(64), default="")
     tse_serial: Mapped[str] = mapped_column(String(128), default="")
+    # the store's branch as printed (Jochen, 2026-12-09): number and town or
+    # district, "" when not printed, NULL when read before migration 0007
+    branch_number: Mapped[str | None] = mapped_column(String(32))
+    branch_location: Mapped[str | None] = mapped_column(String(64))
     total_cents: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
     payment_method: Mapped[str] = mapped_column(String(32), default="")

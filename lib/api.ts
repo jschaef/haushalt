@@ -47,6 +47,9 @@ export type Receipt = {
   receipt_number: string;
   tse_transaction: string;
   tse_serial: string;
+  // the store's branch as printed (number, town or district), "" if not
+  branch_number: string;
+  branch_location: string;
   total_cents: number;
   currency: string;
   payment_method: string;
@@ -318,6 +321,8 @@ export type Purchases = {
   nonfood_cents: number;
   total_cents: number;
   products: Product[];
+  // confirmed receipts read before branches were read
+  unread_branches: number;
 };
 
 export type PurchaseFilter = {
@@ -375,6 +380,7 @@ export type PriceChange = {
   name: string;
   store_id: number;
   store_name: string;
+  branch: string;
   unit: Unit;
   category_id: number | null;
   is_food: boolean;
@@ -387,7 +393,7 @@ export type PriceChange = {
   current_cents: number;
   last_bought: string;
   // newest first
-  history: { date: string; unit_cents: number; discount_cents: number; quantity: number; receipt_id: number }[];
+  history: { date: string; unit_cents: number; discount_cents: number; quantity: number; receipt_id: number; branch: string }[];
 };
 
 export type PriceFilter = {
@@ -408,7 +414,7 @@ export type StoreComparison = {
   is_food: boolean;
   spread_cents: number;
   spread_pct: number;
-  stores: { store_id: number; store_name: string; unit_cents: number; date: string; article: string; discount_cents: number; receipt_id: number }[];
+  stores: { store_id: number; store_name: string; branch: string; unit_cents: number; date: string; article: string; discount_cents: number; receipt_id: number }[];
 };
 
 export type CompareFilter = { food: "all" | "food" | "nonfood"; q: string };
@@ -417,6 +423,7 @@ export type ProductLine = {
   receipt_id: number;
   purchased_on: string;
   store_name: string;
+  branch: string;
   name: string;
   quantity: number;
   unit: Unit;
@@ -530,7 +537,7 @@ export const api = {
   },
   updateReceipt: (
     id: number,
-    patch: Partial<Pick<Receipt, "purchased_on" | "purchased_at" | "receipt_number" | "total_cents" | "items">> & { store_name?: string },
+    patch: Partial<Pick<Receipt, "purchased_on" | "purchased_at" | "receipt_number" | "branch_number" | "branch_location" | "total_cents" | "items">> & { store_name?: string },
   ) =>
     request<Receipt>(`receipts/${id}`, json("PATCH", patch)),
   confirmReceipt: (id: number) => request<Receipt>(`receipts/${id}/confirm`, { method: "POST" }),
@@ -574,6 +581,8 @@ export const api = {
   },
   // one batch of older lines; call again while some remain
   nameOlderItems: () => request<{ named: number; remaining: number }>("purchases/compare/names", { method: "POST" }),
+  // reads the branch of a few older receipts; call again while some remain
+  readOlderBranches: () => request<{ read: number; remaining: number }>("purchases/branches", { method: "POST" }),
   productLines: (key: string, filter: PurchaseFilter) => {
     const params = periodQuery(filter.range, filter.custom);
     params.set("key", key);

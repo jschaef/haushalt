@@ -64,7 +64,7 @@ def test_products_sums_quantities_and_filters(client, auth, png):
     bananas = next(x for x in p["products"] if x["key"] == "bio bananen")
     assert bananas["total_cents"] == 398 and bananas["lines"] == 2
     assert bananas["quantities"] == {"kg": 2.0} and bananas["average_cents"] == {"kg": 199}
-    assert bananas["stores"] == ["LIDL", "REWE"] and bananas["name"] == "BIO BANANEN"
+    assert bananas["stores"] == ["LIDL · Köln-Ehrenfeld", "REWE · Köln-Ehrenfeld"] and bananas["name"] == "BIO BANANEN"
     assert bananas["last_bought"] == (TODAY - timedelta(days=1)).isoformat() and bananas["is_food"]
     assert [x["key"] for x in p["products"]][:2] == ["bio bananen", "mineralwasser"]  # biggest spending first
 
@@ -111,3 +111,18 @@ def test_unit_comes_from_the_reader_and_can_be_corrected(client, auth, png):
     assert next(i for i in patched["items"] if i["name"] == "Mineralwasser 6x1,5L")["unit"] == "l"
     bad = [{**items[0], "unit": "sack"}] + items[1:]
     assert client.patch(f"/api/v1/receipts/{r['id']}", headers=auth, json={"items": bad}).status_code == 422
+
+
+def test_purchases_ignore_the_reset_date(client, auth, png):
+    """Jochen, 2026-12-09: old receipts scanned after the dashboard's reset
+    date must show on the purchases page; the report keeps the reset date."""
+    receipt(client, auth, png, "OBI", TODAY - timedelta(days=400), [("Wandfarbe weiss 10l", 1, "piece", 4999, "household")])
+    receipt(client, auth, png, "LIDL", TODAY - timedelta(days=1), [("Milch 1L", 1, "piece", 109, "groceries")])
+    since = (TODAY - timedelta(days=10)).isoformat()
+    assert client.put("/api/v1/stats/since", headers=auth, json={"since": since}).status_code == 200
+    names = {p["name"] for p in purchases(client, auth, range="all")["products"]}
+    assert names == {"Wandfarbe weiss 10l", "Milch 1L"}
+    assert {p["name"] for p in purchases(client, auth, range="all", q="farbe")["products"]} == {"Wandfarbe weiss 10l"}
+    report = client.get("/api/v1/report", headers=auth, params={"range": "all"}).json()
+    assert report["start"] == since
+    assert [e["text"] for e in report["entries"]] == ["Milch 1L"]

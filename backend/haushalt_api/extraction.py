@@ -56,6 +56,10 @@ class ExtractionError(Exception):
     pass
 
 
+class ExtractionUnavailable(ExtractionError):
+    """The API could not be asked (rate limit, outage): worth trying again."""
+
+
 @dataclass
 class ExtractedItem:
     name: str
@@ -81,6 +85,8 @@ class ExtractedReceipt:
     receipt_number: str = ""
     tse_transaction: str = ""
     tse_serial: str = ""
+    branch_number: str = ""
+    branch_location: str = ""
     total_cents: int = 0
     currency: str = "EUR"
     payment_method: str = ""
@@ -96,6 +102,8 @@ class Extractor(Protocol):
     def read_bill(self, data: bytes, media_type: str) -> dict: ...
 
     def name_products(self, names: list[str]) -> dict[str, str]: ...
+
+    def read_branch(self, data: bytes, media_type: str) -> tuple[str, str]: ...
 
 
 def _cents(value) -> int | None:
@@ -159,6 +167,8 @@ def parse_result(raw: dict) -> ExtractedReceipt:
         receipt_number=_text(raw.get("receipt_number"), 32),
         tse_transaction=_text(raw.get("tse_transaction"), 64),
         tse_serial=_text(raw.get("tse_serial"), 128),
+        branch_number=_text(raw.get("branch_number"), 32),
+        branch_location=_text(raw.get("branch_location"), 64),
         total_cents=total,
         currency=(raw.get("currency") or "EUR").upper()[:3],
         payment_method=str(raw.get("payment_method") or "")[:32],
@@ -180,6 +190,8 @@ def receipt_schema(category_keys: list[str]) -> dict:
             "receipt_number": nullable_text,
             "tse_transaction": nullable_text,
             "tse_serial": nullable_text,
+            "branch_number": nullable_text,
+            "branch_location": nullable_text,
             "currency": {"type": "string"},
             "total": nullable_number,
             "payment_method": {"type": "string", "enum": ["cash", "card", "other", "unknown"]},
@@ -207,7 +219,7 @@ def receipt_schema(category_keys: list[str]) -> dict:
         },
         "required": [
             "is_receipt", "store_name", "purchased_on", "purchased_time", "receipt_number", "tse_transaction",
-            "tse_serial", "currency", "total", "payment_method", "items",
+            "tse_serial", "branch_number", "branch_location", "currency", "total", "payment_method", "items",
         ],
         "additionalProperties": False,
     }
@@ -225,6 +237,21 @@ Weighed goods have no pack size. Use an empty string for deposit, discounts, bag
 anything that is not a product."""
 
 
+# shared by the receipt prompt and the reading of older receipts (read_branch)
+BRANCH_RULE = """branch_number: the number of the store's branch as printed ("Filiale 1234",
+"Fil.-Nr. 1234", "Markt 0815"), only the number; null if not printed. Not a register,
+receipt or tax number. branch_location: the town of the branch from its printed
+address, with the district only when it is printed ("Bonn-Beuel", "Köln"), without
+street and postcode; null if no address is printed. Never invent
+them, and never take them from the chain's head office address."""
+
+BRANCH_SCHEMA = {
+    "type": "object",
+    "properties": {"branch_number": {"type": ["string", "null"]}, "branch_location": {"type": ["string", "null"]}},
+    "required": ["branch_number", "branch_location"],
+    "additionalProperties": False,
+}
+
 PROMPT = """Read this shopping receipt (usually German) and return its content as JSON.
 
 - store_name: the shop or chain as a person would name it (e.g. "REWE", "Aldi Süd", "dm").
@@ -235,6 +262,7 @@ PROMPT = """Read this shopping receipt (usually German) and return its content a
 - tse_transaction: the TSE transaction number ("TSE-Transaktion", "Transaktionsnummer",
   "TA-Nr."), tse_serial: the TSE serial number ("TSE-Seriennummer", "Kassen-Serien-Nr."),
   each exactly as printed, null if not printed. Never invent them.
+- branch_number, branch_location: see the branch rule at the end.
 - items: one entry per article line in receipt order. Use the article text as printed,
   expanded only where an abbreviation is obvious. quantity and unit_price come from lines
   like "2 x 1,29"; total is the line amount as printed.
@@ -256,7 +284,7 @@ PROMPT = """Read this shopping receipt (usually German) and return its content a
 - Amounts are plain numbers in the receipt currency (1,29 € -> 1.29).
 - If the image is not a receipt or invoice, set is_receipt to false and leave items empty.
 
-""" + COMPARE_RULE
+""" + BRANCH_RULE + "\n\n" + COMPARE_RULE
 
 
 def _encode_jpeg(image: Image.Image) -> str:
@@ -341,11 +369,11 @@ class ClaudeExtractor:
                 **fallback,
             )
         except anthropic.RateLimitError as exc:
-            raise ExtractionError("Rate limited by the Anthropic API, try again later") from exc
+            raise ExtractionUnavailable("Rate limited by the Anthropic API, try again later") from exc
         except anthropic.APIStatusError as exc:
-            raise ExtractionError(f"Anthropic API error {exc.status_code}") from exc
+            raise ExtractionUnavailable(f"Anthropic API error {exc.status_code}") from exc
         except anthropic.APIConnectionError as exc:
-            raise ExtractionError("Anthropic API not reachable") from exc
+            raise ExtractionUnavailable("Anthropic API not reachable") from exc
         if response.stop_reason == "refusal":
             raise ExtractionError("The model declined to read this file")
         if response.stop_reason == "max_tokens":
@@ -378,6 +406,11 @@ class ClaudeExtractor:
         prompt = f"{NAMES_PROMPT}\n\n{COMPARE_RULE}\n\nArticle texts:\n{listing}"
         raw = self._request([{"type": "text", "text": prompt}], NAMES_SCHEMA, "names")
         return parse_names(raw, names)
+
+    def read_branch(self, data: bytes, media_type: str) -> tuple[str, str]:
+        """Branch number and location of an older receipt, nothing else."""
+        prompt = "This is a shopping receipt, usually German. Return only its store branch as JSON.\n\n" + BRANCH_RULE
+        return parse_branch(self._ask(data, media_type, prompt, BRANCH_SCHEMA, "branch"))
 
 
 NAMES_PROMPT = """These are article texts from German shopping receipts, one per line with
@@ -421,6 +454,8 @@ FAKE_RECEIPT = {
     "receipt_number": "4711",
     "tse_transaction": None,  # from FAKE_TSE in the file, see FakeExtractor
     "tse_serial": None,
+    "branch_number": "1234",
+    "branch_location": "Köln-Ehrenfeld",
     "currency": "EUR",
     "total": 12.43,
     "payment_method": "card",
@@ -436,6 +471,10 @@ FAKE_RECEIPT = {
          "compare_name": "Spülmittel"},
     ],
 }
+
+
+def parse_branch(raw: dict) -> tuple[str, str]:
+    return _text(raw.get("branch_number"), 32), _text(raw.get("branch_location"), 64)
 
 
 FAKE_TSE = b"fake-tse:"
@@ -455,6 +494,10 @@ class FakeExtractor:
     def read_bill(self, data: bytes, media_type: str) -> dict:
         self._check(media_type)
         return parse_bill(FAKE_BILL)
+
+    def read_branch(self, data: bytes, media_type: str) -> tuple[str, str]:
+        self._check(media_type)
+        return parse_branch(FAKE_RECEIPT)
 
     def name_products(self, names: list[str]) -> dict[str, str]:
         """Drops the brand words tests use; "Pfand" is no product."""
