@@ -150,6 +150,8 @@ def test_lists_and_statistics_hold_only_the_own_household(client, auth, other, m
     assert client.get("/api/v1/purchases/compare?range=all", headers=other).json()["products"] == []
     # naming older lines only touches the own household's lines
     assert client.post("/api/v1/purchases/compare/names", headers=other).json() == {"named": 0, "remaining": 0}
+    # so does reading the branch of older receipts
+    assert client.post("/api/v1/purchases/branches", headers=other).json() == {"read": 0, "remaining": 0}
 
 
 def test_names_and_bookings_are_per_household(client, auth, other):

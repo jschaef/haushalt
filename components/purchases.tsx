@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronDown, ExternalLink, Search } from "lucide-react";
+import { ChevronDown, ExternalLink, Search, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Tile } from "@/components/bento";
 import { CustomRangeFields, RangePicker } from "@/components/dashboard";
 import { PriceChanges } from "@/components/price-changes";
 import { StoreComparison } from "@/components/store-comparison";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, spendingCategories, type Product, type PurchaseFilter, type Unit } from "@/lib/api";
-import { money, shortDate, validCustomRange } from "@/lib/format";
+import { money, shortDate, validCustomRange, withBranch } from "@/lib/format";
 import { useData } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale, MessageKey } from "@/lib/i18n/messages";
@@ -64,7 +66,7 @@ function ProductLines({ product, filter }: { product: Product; filter: PurchaseF
       {lines.data.map((line, index) => (
         <li key={`${line.receipt_id}:${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="tabular w-28 shrink-0 text-muted-foreground">{shortDate(line.purchased_on, locale)}</span>
-          <span className="min-w-0 flex-1 truncate">{line.store_name || "–"}</span>
+          <span className="min-w-0 flex-1 truncate">{withBranch(line.store_name, line.branch) || "–"}</span>
           <span className="tabular text-muted-foreground">{amount(line.quantity, line.unit, locale, t)}</span>
           <span className="tabular w-20 text-right">{money(line.total_cents, locale)}</span>
           <Link href={`/receipts/${line.receipt_id}`} className="text-primary" aria-label={`${t("purchases.openReceipt")} #${line.receipt_id}`}>
@@ -135,6 +137,27 @@ export function Purchases() {
   const categories = categoryList.data ?? [];
   const colorOf = (id: number | null) => categories.find((c) => c.id === id)?.color ?? "#64748b";
   const p = data.data;
+  const [reading, setReading] = useState<number | null>(null);
+
+  // older receipts, a few per request, until none remain
+  async function readBranches() {
+    try {
+      let remaining = p?.unread_branches ?? 0;
+      setReading(remaining);
+      while (remaining > 0) {
+        const step = await api.readOlderBranches();
+        if (step.read === 0) break;
+        remaining = step.remaining;
+        setReading(remaining);
+      }
+      toast.success(t("purchases.branchesRead"));
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setReading(null);
+      void data.reload();
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -190,6 +213,16 @@ export function Purchases() {
                 </Tile>
               ))}
             </div>
+
+            {p && p.unread_branches > 0 && (
+              <div className="glass flex flex-wrap items-center gap-3 rounded-2xl p-3 text-sm" data-testid="purchases-unread-branches">
+                <p className="min-w-0 flex-1">{t("purchases.unreadBranches", { count: p.unread_branches })}</p>
+                <Button size="sm" onClick={readBranches} disabled={reading !== null} aria-live="polite">
+                  <Sparkles aria-hidden />
+                  {reading !== null ? t("purchases.readingBranches", { count: reading }) : t("purchases.readBranches")}
+                </Button>
+              </div>
+            )}
 
             <div className="glass grid grid-cols-1 gap-3 rounded-2xl p-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="purchases-filters">
               <div className="min-w-0 space-y-1 sm:col-span-2 lg:col-span-1">

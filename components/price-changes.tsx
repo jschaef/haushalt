@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Category, type CustomRange, type PriceChange, type PriceFilter, type Range, type Store, type Unit } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { money, shortDate, withBranch } from "@/lib/format";
 import { useData } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n/provider";
 import { byName } from "@/lib/sort";
@@ -34,7 +34,7 @@ function PriceRow({ change, color }: { change: PriceChange; color: string }) {
           <span className="block font-medium break-words">{change.name}</span>
           <span className="block text-xs break-words text-muted-foreground">
             {[
-              change.store_name,
+              withBranch(change.store_name, change.branch),
               t("prices.from", { price: perUnit(change.old_cents, change.unit), date: shortDate(change.previous_on, locale) }),
               t("prices.since", { date: shortDate(change.changed_on, locale) }),
             ].join(" · ")}
@@ -59,6 +59,7 @@ function PriceRow({ change, color }: { change: PriceChange; color: string }) {
             <li key={`${point.receipt_id}:${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
               <span className="tabular w-28 shrink-0 text-muted-foreground">{shortDate(point.date, locale)}</span>
               <span className="tabular min-w-0 flex-1">{perUnit(point.unit_cents, change.unit)}</span>
+              {point.branch && point.branch !== change.branch && <span className="text-xs text-muted-foreground">{point.branch}</span>}
               {point.discount_cents > 0 && (
                 <span className="text-xs text-muted-foreground">{t("prices.discount", { amount: money(point.discount_cents, locale) })}</span>
               )}

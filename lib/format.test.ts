@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsToInput, money, parseMoney, percentChange, shortDate } from "@/lib/format";
+import { centsToInput, money, parseMoney, percentChange, shortDate, withBranch } from "@/lib/format";
 
 describe("money", () => {
   it("formats per locale", () => {
@@ -40,5 +40,14 @@ describe("dates and trends", () => {
     expect(percentChange(150, 100)).toBe(50);
     expect(percentChange(50, 100)).toBe(-50);
     expect(percentChange(10, 0)).toBeNull();
+  });
+});
+
+describe("withBranch", () => {
+  it("adds the branch only when both are known", () => {
+    expect(withBranch("OBI", "Bonn-Beuel")).toBe("OBI · Bonn-Beuel");
+    expect(withBranch("OBI", "")).toBe("OBI");
+    expect(withBranch("OBI", undefined)).toBe("OBI");
+    expect(withBranch("", "Bonn")).toBe("");
   });
 });

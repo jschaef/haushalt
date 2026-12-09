@@ -4,19 +4,20 @@ grouped by their normalized text (sizes left out, case ignored), quantities
 per unit, filters by period, store, category and a search text. Bank
 bookings without a receipt have no articles and do not appear here.
 /prices lists price changes of the same article in the same store, /compare
-the same product (comparison name) across stores."""
+the same product (comparison name) across stores. Stores are shown with the
+branch printed on the receipt; /branches reads it for older receipts."""
 
 from collections import defaultdict
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import stats
+from . import receipts, stats
 from .auth import current_user
 from .db import Category, Receipt, ReceiptItem, get_session
-from .extraction import ExtractionError, get_extractor
+from .extraction import ExtractionError, ExtractionUnavailable, get_extractor
 from .text import article_key, normalize
 
 router = APIRouter(prefix="/api/v1/purchases", dependencies=[Depends(current_user)])
@@ -27,6 +28,19 @@ FOOD = Query(default="all", pattern=r"^(all|food|nonfood)$")
 
 def product_key(name: str) -> str:
     return normalize(name) or name.strip().lower()
+
+
+def branch_label(receipt: Receipt) -> str:
+    """The branch as shown next to the store: the location, else the number."""
+    if receipt.branch_location:
+        return receipt.branch_location
+    return f"#{receipt.branch_number}" if receipt.branch_number else ""
+
+
+def store_label(receipt: Receipt) -> str:
+    name = receipt.store.name if receipt.store else ""
+    branch = branch_label(receipt)
+    return f"{name} · {branch}" if name and branch else name
 
 
 def requested_period(
@@ -99,7 +113,7 @@ def purchases(
         entry["quantities"][item.unit] += item.quantity
         entry["unit_cents"][item.unit] += item.total_cents
         if receipt.store is not None:
-            entry["stores"].add(receipt.store.name)
+            entry["stores"].add(store_label(receipt))
         # the latest purchase names the product and decides its category
         if receipt.purchased_on >= entry["last_bought"]:
             entry.update(name=item.name, category_id=item.category_id, is_food=food_item, last_bought=receipt.purchased_on)
@@ -120,6 +134,7 @@ def purchases(
         "start": period.start, "end": period.end,
         "food_cents": sums["food"], "nonfood_cents": sums["nonfood"], "total_cents": sums["food"] + sums["nonfood"],
         "products": out,
+        "unread_branches": _unread_branches(session, count_only=True),
     }
 
 
@@ -139,7 +154,7 @@ def product_lines(
     return [
         {
             "receipt_id": receipt.id, "purchased_on": receipt.purchased_on,
-            "store_name": receipt.store.name if receipt.store else "", "name": item.name,
+            "store_name": receipt.store.name if receipt.store else "", "branch": branch_label(receipt), "name": item.name,
             "quantity": item.quantity, "unit": item.unit, "total_cents": item.total_cents,
             "discount_cents": item.discount_cents,
         }
@@ -230,6 +245,7 @@ def price_changes(
             continue
         out.append({
             "key": key, "name": latest_item.name, "store_id": sid, "store_name": latest_receipt.store.name,
+            "branch": branch_label(latest_receipt),
             "unit": unit, "category_id": latest_item.category_id, "is_food": food_item,
             "old_cents": old_cents, "new_cents": new_cents, "diff_cents": new_cents - old_cents, "pct": pct,
             "previous_on": old_receipt.purchased_on, "changed_on": new_receipt.purchased_on,
@@ -237,7 +253,7 @@ def price_changes(
             # newest first
             "history": [
                 {"date": r.purchased_on, "unit_cents": round(c), "discount_cents": i.discount_cents,
-                 "quantity": i.quantity, "receipt_id": r.id}
+                 "quantity": i.quantity, "receipt_id": r.id, "branch": branch_label(r)}
                 for i, r, c, _ in reversed(rows[-HISTORY:])
             ],
         })
@@ -315,7 +331,7 @@ def compare_stores(
             "spread_cents": high - low, "spread_pct": round((high - low) / low * 100, 1) if low else 0.0,
             # cheapest first
             "stores": [
-                {"store_id": r.store_id, "store_name": r.store.name, "unit_cents": round(cents),
+                {"store_id": r.store_id, "store_name": r.store.name, "branch": branch_label(r), "unit_cents": round(cents),
                  "date": r.purchased_on, "article": i.name, "discount_cents": i.discount_cents, "receipt_id": r.id}
                 for i, r, cents in rows
             ],
@@ -343,3 +359,47 @@ def name_older_items(session: Session = Depends(get_session)):
         named += 1
     session.commit()
     return {"named": named, "remaining": len(_unnamed(session))}
+
+
+# --- store branches (Jochen, 2026-12-09) ---------------------------------------
+# Receipts read before the branch was read (NULL) are read again for it alone,
+# on request, a few per call; the client calls again while some remain.
+
+BRANCH_BATCH = 3
+
+
+def _unread_branches(session: Session, count_only: bool = False):
+    query = select(Receipt).where(
+        Receipt.status == "confirmed", Receipt.branch_number.is_(None), Receipt.file_deleted_at.is_(None),
+        Receipt.file_name != "",
+    )
+    if count_only:
+        return session.scalar(select(func.count()).select_from(query.subquery()))
+    return list(session.scalars(query.order_by(Receipt.purchased_on.desc(), Receipt.id.desc()).limit(BRANCH_BATCH)))
+
+
+@router.post("/branches")
+def read_older_branches(session: Session = Depends(get_session)):
+    """Branch number and location for confirmed receipts read before they
+    were read: one image request per receipt, BRANCH_BATCH per call."""
+    batch = _unread_branches(session)
+    extractor = get_extractor()
+    done = 0
+    for receipt in batch:
+        try:
+            data = receipts.receipt_path(receipt).read_bytes()
+        except OSError:
+            number, location = "", ""
+        else:
+            try:
+                number, location = extractor.read_branch(data, receipt.media_type)
+            except ExtractionUnavailable as exc:
+                session.commit()
+                raise HTTPException(status_code=502, detail=str(exc))
+            except ExtractionError:
+                # a file the model cannot read is not asked again
+                number, location = "", ""
+        receipt.branch_number, receipt.branch_location = number, location
+        done += 1
+    session.commit()
+    return {"read": done, "remaining": _unread_branches(session, count_only=True)}

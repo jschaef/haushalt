@@ -193,6 +193,8 @@ class ReceiptPatch(BaseModel):
     purchased_at: time | None = None
     receipt_number: str | None = Field(default=None, max_length=32)
     tse_transaction: str | None = Field(default=None, max_length=64)
+    branch_number: str | None = Field(default=None, max_length=32)
+    branch_location: str | None = Field(default=None, max_length=64)
     total_cents: int | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     payment_method: str | None = None
@@ -209,6 +211,8 @@ class ReceiptOut(BaseModel):
     receipt_number: str = ""
     tse_transaction: str = ""
     tse_serial: str = ""
+    branch_number: str = ""
+    branch_location: str = ""
     total_cents: int
     currency: str
     payment_method: str
@@ -270,6 +274,8 @@ def receipt_out(receipt: Receipt, session: Session | None = None) -> ReceiptOut:
         receipt_number=receipt.receipt_number,
         tse_transaction=receipt.tse_transaction,
         tse_serial=receipt.tse_serial,
+        branch_number=receipt.branch_number or "",
+        branch_location=receipt.branch_location or "",
         total_cents=receipt.total_cents,
         currency=receipt.currency,
         payment_method=receipt.payment_method,

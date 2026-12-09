@@ -64,7 +64,7 @@ def test_products_sums_quantities_and_filters(client, auth, png):
     bananas = next(x for x in p["products"] if x["key"] == "bio bananen")
     assert bananas["total_cents"] == 398 and bananas["lines"] == 2
     assert bananas["quantities"] == {"kg": 2.0} and bananas["average_cents"] == {"kg": 199}
-    assert bananas["stores"] == ["LIDL", "REWE"] and bananas["name"] == "BIO BANANEN"
+    assert bananas["stores"] == ["LIDL · Köln-Ehrenfeld", "REWE · Köln-Ehrenfeld"] and bananas["name"] == "BIO BANANEN"
     assert bananas["last_bought"] == (TODAY - timedelta(days=1)).isoformat() and bananas["is_food"]
     assert [x["key"] for x in p["products"]][:2] == ["bio bananen", "mineralwasser"]  # biggest spending first
 

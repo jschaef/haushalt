@@ -37,7 +37,16 @@ type Row = {
   compare: string | null;
 };
 
-type Draft = { store_name: string; purchased_on: string; purchased_at: string; receipt_number: string; total: string; rows: Row[] };
+type Draft = {
+  store_name: string;
+  purchased_on: string;
+  purchased_at: string;
+  receipt_number: string;
+  branch_number: string;
+  branch_location: string;
+  total: string;
+  rows: Row[];
+};
 
 let nextKey = 0;
 const UNITS: Unit[] = ["piece", "kg", "l"];
@@ -49,6 +58,8 @@ function toDraft(receipt: Receipt, locale: Locale): Draft {
     purchased_on: receipt.purchased_on ?? "",
     purchased_at: receipt.purchased_at?.slice(0, 5) ?? "",
     receipt_number: receipt.receipt_number,
+    branch_number: receipt.branch_number ?? "",
+    branch_location: receipt.branch_location ?? "",
     total: centsToInput(receipt.total_cents, locale),
     rows: receipt.items.map((item) => ({
       key: `r${nextKey++}`,
@@ -95,6 +106,8 @@ function toPatch(draft: Draft) {
     purchased_on: draft.purchased_on || null,
     purchased_at: draft.purchased_at || null,
     receipt_number: draft.receipt_number.trim(),
+    branch_number: draft.branch_number.trim(),
+    branch_location: draft.branch_location.trim(),
     total_cents: total,
     items,
   };
@@ -281,6 +294,14 @@ export function ReceiptEditor({ id }: { id: number }) {
               <div className="space-y-1.5">
                 <Label htmlFor="receipt-number">{t("receipt.number")}</Label>
                 <Input id="receipt-number" value={draft.receipt_number} maxLength={32} onChange={(e) => update({ receipt_number: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="branch-number">{t("receipt.branchNumber")}</Label>
+                <Input id="branch-number" value={draft.branch_number} maxLength={32} onChange={(e) => update({ branch_number: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="branch-location">{t("receipt.branchLocation")}</Label>
+                <Input id="branch-location" value={draft.branch_location} maxLength={64} onChange={(e) => update({ branch_location: e.target.value })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="total">{t("receipt.total")}</Label>
