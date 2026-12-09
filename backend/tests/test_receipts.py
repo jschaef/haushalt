@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from conftest import unscoped
 from haushalt_api.extraction import ExtractionError, FakeExtractor
@@ -118,15 +118,24 @@ def test_files_are_deleted_after_the_retention_period(client, auth, png, monkeyp
     from haushalt_api import config, receipts as receipts_module
     from haushalt_api.db import SessionLocal
 
+    from haushalt_api.db import Receipt
+
     monkeypatch.setattr(config, "RECEIPT_PHOTO_DAYS", 365)
     today = date.today()
     ids = {}
-    for name, days_ago, confirm in [("old", 400, True), ("recent", 100, True), ("old draft", 400, False)]:
+    # (uploaded days ago, bought days ago): the period runs from the upload
+    # (Jochen, 2026-12-09), so an old receipt scanned today keeps its file
+    for name, uploaded, bought, confirm in [
+        ("old", 400, 400, True), ("recent", 100, 100, True), ("old draft", 400, 400, False), ("scanned late", 0, 500, True),
+    ]:
         [r] = upload(client, auth, png + name.encode()).json()
-        client.patch(f"/api/v1/receipts/{r['id']}", headers=auth, json={"purchased_on": (today - timedelta(days=days_ago)).isoformat()})
+        client.patch(f"/api/v1/receipts/{r['id']}", headers=auth, json={"purchased_on": (today - timedelta(days=bought)).isoformat()})
         if confirm:
             client.post(f"/api/v1/receipts/{r['id']}/confirm", headers=auth)
         ids[name] = r["id"]
+        with unscoped() as session:
+            session.get(Receipt, r["id"]).created_at = datetime.now(timezone.utc) - timedelta(days=uploaded)
+            session.commit()
     with unscoped() as session:
         assert receipts_module.expire_files(session) == 1
         assert receipts_module.expire_files(session) == 0  # idempotent
@@ -137,6 +146,7 @@ def test_files_are_deleted_after_the_retention_period(client, auth, png, monkeyp
     # recent receipts and drafts (still to be reviewed) keep their file
     assert client.get(f"/api/v1/receipts/{ids['recent']}/file", headers=auth).status_code == 200
     assert client.get(f"/api/v1/receipts/{ids['old draft']}/file", headers=auth).status_code == 200
+    assert client.get(f"/api/v1/receipts/{ids['scanned late']}/file", headers=auth).status_code == 200
     # 0 keeps files forever
     monkeypatch.setattr(config, "RECEIPT_PHOTO_DAYS", 0)
     with unscoped() as session:

@@ -25,16 +25,19 @@ def receipt_path(receipt: Receipt):
 
 
 def expire_files(session: Session, today: date | None = None) -> int:
-    """Deletes the files of confirmed receipts bought more than
-    RECEIPT_PHOTO_DAYS ago; returns how many. Data read from them stays."""
+    """Deletes the files of confirmed receipts uploaded more than
+    RECEIPT_PHOTO_DAYS ago; returns how many. Data read from them stays.
+    The period runs from the upload, not the purchase (Jochen, 2026-12-09):
+    old receipts scanned later keep their file for a year as well."""
     if config.RECEIPT_PHOTO_DAYS <= 0:
         return 0
-    cutoff = (today or date.today()) - timedelta(days=config.RECEIPT_PHOTO_DAYS)
+    day = (today or date.today()) - timedelta(days=config.RECEIPT_PHOTO_DAYS)
+    cutoff = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
     expired = session.scalars(
         select(Receipt).where(
             Receipt.status == "confirmed",
             Receipt.file_deleted_at.is_(None),
-            Receipt.purchased_on < cutoff,
+            Receipt.created_at < cutoff,
         )
     ).all()
     for receipt in expired:
