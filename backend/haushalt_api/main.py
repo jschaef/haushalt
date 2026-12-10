@@ -47,6 +47,28 @@ from .tags_api import resolve_tags
 
 logger = logging.getLogger("haushalt_api")
 
+HEALTH_PATH = "/api/v1/health"
+
+
+class SuccessfulHealthCheckFilter(logging.Filter):
+    """Drop uvicorn access lines for successful health checks.
+
+    The container health check calls the endpoint every interval; logging
+    each call only fills the journal. Failed calls (non-200) still appear.
+    uvicorn passes (client, method, path, http_version, status) as args.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            path, status = args[2], args[4]
+            if isinstance(path, str) and path.split("?", 1)[0] == HEALTH_PATH and status == 200:
+                return False
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(SuccessfulHealthCheckFilter())
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -364,7 +386,7 @@ FIRST_HOUSEHOLD = "Mein Haushalt"
 # --- public ------------------------------------------------------------------
 
 
-@app.get(f"{PREFIX}/health")
+@app.get(HEALTH_PATH)
 def health():
     return {"status": "ok"}
 
